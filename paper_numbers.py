@@ -1576,7 +1576,7 @@ def checks():
     rows += "\\midrule\n"
     rows += f"\\sa{{}}, $T=10{{,}}000$ & yes & {pct(rb['far'], 2)} & {pct(rb['frr'], 2)} & {pct(rb['frr_high'], 2)} & {num(rb['blocks_per_accept'], 0)}\\\\\n"
     cr_ = co["realflaky"]
-    rows += f"\\sa{{}}, $\\eps=L+\\delta$ & yes$^\\dagger$ & {pct(cr_['far'], 2)} & {pct(cr_['frr'])} & {pct(cr_['frr_high'])} & {num(cr_['blocks_per_accept'], 0)}\\\\\n"
+    rows += f"\\sa{{}}, LCB$_{{.10}}$ & yes$^\\dagger$ & {pct(cr_['far'], 2)} & {pct(cr_['frr'])} & {pct(cr_['frr_high'])} & {num(cr_['blocks_per_accept'], 0)}\\\\\n"
     mg = load("results/sensitivity.json")["realflaky_margin"]["0.1"]
     rows += f"\\sa{{}}, margin 0.10 & yes$^*$ & {pct(mg['far'], 2)} & {pct(mg['frr'])} & {pct(mg['frr_high'])} & {macros['rfMarginBpaSa']}\\\\\n"
     rfo = load("results/validation_checks.json")["realflaky_old"]
@@ -1737,7 +1737,7 @@ def ease2():
     co = load("results/checks.json")["corollary"]  # Corollary 4.3 as run: eps = L + delta, level 0.10 against p0 + delta
     cn = co["natural"]
     ub = f" {{\\scriptsize({pct(cn['bugs_upper'])})}}" if cn["bugs_hit"] == 0 else ""
-    rows += (f"\\sa{{}}, $\\eps=L+\\delta$ & yes$^\\dagger$ & {pct(cn['far'])} & {cn['bugs_hit']}/{cn['bugs_with_broken']}{ub} & {pct(cn['frr'])} & "
+    rows += (f"\\sa{{}}, LCB$_{{.10}}$ & yes$^\\dagger$ & {pct(cn['far'])} & {cn['bugs_hit']}/{cn['bugs_with_broken']}{ub} & {pct(cn['frr'])} & "
              f"{pct(co['bernoulli'])} & {pct(co['markov'])} & {num(cn['blocks_per_loop'])} & {num(cn['blocks_per_accept'])} & "
              f"{num(cn['bpa_task'])} & {num(cn['bpa_loop'])} & {num(cn['minutes_per_accept'], 2)}\\\\\n")
     rows += "\\midrule\n"
@@ -1842,7 +1842,8 @@ def near_eps_checks():
                  f"{pct(po[n]['far'], 2)} ({po[n]['loops_lower_above']}) & "
                  f"{num(r['blocks_per_loop'], 0)}\\\\\n")
     cor = load("results/design_checks.json")["split"]["total10"]["neareps"]  # design_checks.py 4: Corollary 4.3 row
-    rows += (f"\\sa{{}}, $\\eps{{=}}L{{+}}\\delta$ & yes$^\\dagger$ & {pct(cor['far'], 2)} (--) & "
+    lcb_l = load("results/validation_checks.json")["lcb_pool"]["neareps_lcb10"]["truth_loops_above_level"]
+    rows += (f"\\sa{{}}, LCB$_{{.10}}$ & yes$^\\dagger$ & {pct(cor['far'], 2)} ({lcb_l}$^*$) & "
              f"-- & -- & {num(cor['blocks_per_loop'], 0)}\\\\\n")
     rows += "\\midrule\n\\multicolumn{6}{@{}l}{\\textit{Earlier settings $\\rho=20$, $T=800$}}\\\\\n"
     for n in ("old B4", "old B5", "old B6", "old SeqAccept"):
@@ -1913,10 +1914,10 @@ def deploy_main(d, dl):
     with calibration repeated per loop (deploy_checks.json steps 2 and 12; the L + delta row from design_checks.json)."""
     sp = load("results/design_checks.json")["split"]["total05"]
     per_loop = lambda v: v["blocks_per_accept"] * (1 + 400 / v["blocks_per_loop"])
-    rows = [("Default", "$\\eps$, 0.05", {a: dl[a]["default"] for a in dl}, lambda v: v["bpa_loop"]),
-            ("Default, $\\alpha{=}.04$", "$p_0{+}\\delta$, 0.05", d["default04"], lambda v: v["bpa_loop"]),
-            ("$L_{.99}{+}.05$, $\\alpha{=}.04$", "$p_0{+}.05$, 0.05", {a: dl[a]["total05"] for a in dl}, lambda v: v["bpa_loop"]),
-            ("$L_{.99}{+}\\delta$, $\\alpha{=}.04^*$", "$p_0{+}\\delta$, 0.05", sp, per_loop),
+    rows = [("Plug-in$_{.10}$ (def.)", "$\\eps$, 0.05$^\\dagger$", {a: dl[a]["default"] for a in dl}, lambda v: v["bpa_loop"]),
+            ("Plug-in$_{.05}$", "$p_0{+}\\delta_{.01}$, 0.05", d["default04"], lambda v: v["bpa_loop"]),
+            ("LCB$_{.05}$", "$p_0{+}.05$, 0.05", {a: dl[a]["total05"] for a in dl}, lambda v: v["bpa_loop"]),
+            ("LCB$_{.05}^+$$^*$", "$p_0{+}\\delta_{.01}$, 0.05", sp, per_loop),
             ("B4", "none", {a: dl[a]["B4"] for a in dl}, lambda v: v["bpa_loop"])]
     body = ""
     for name, g, v, bpl in rows:
@@ -1992,7 +1993,7 @@ def deploy_checks():
           "\\textbf{Arm} & none & per loop & FAR & none & per loop & FRR & FRR\\\\\n\\midrule\n"
           + rows + "\\bottomrule\n\\end{tabular}\n\n\\smallskip\n"
           "\\begin{tabular}{@{}lrrrrrr@{}}\n\\toprule\n"
-          "& \\multicolumn{3}{c}{\\textbf{Serial min/acc. (per loop)}} & \\multicolumn{3}{c}{\\textbf{8-parallel min/acc.}}\\\\\n"
+          "& \\multicolumn{3}{c}{\\textbf{Serial min/acc. (per loop)}} & \\multicolumn{3}{c}{\\textbf{Ideal 8-par.\\ (ser./8)}}\\\\\n"
           "\\cmidrule(lr){2-4}\\cmidrule(l){5-7}\n"
           "\\textbf{Arm} & \\sa{} & B4 & Bonf.-15 & \\sa{} & B4 & Bonf.-15\\\\\n\\midrule\n"
           + mrows + "\\multicolumn{7}{@{}l}{\\textit{Natural, full-suite B1 (no guarantee): \\fullMinBone{} serial min/acc.}}\\\\\n"
@@ -2360,6 +2361,41 @@ def validation_checks():
     m("tkCiZeroHi", pct(lg["task_exact_ci_0_of_3"][1]))
     m("gateGapMargin", pct(lg["gate_gap_margin_95"]))
     m("gateGapUpper", pct(lg["gate_gap_upper_95"]))
+    # Seed-order acceptance counts (E18-F)
+    for n, k in K4:
+        m(f"soNeAcc{k}", so["neareps"][n]["accepts"])
+        m(f"soRfCapAcc{k}", so["realflaky_cap200"][n]["accepts"])
+        m(f"soRfDerAcc{k}", so["realflaky_derived"][n]["accepts"])
+    # Matched-setting real-flaky cost ratios & Bonferroni-15 block saving / FRR diff (E18-G, E18-H)
+    dl_rf = load("results/deploy_checks.json")["deployment"]["realflaky"]
+    m("dlTotRatioBfourRf", num(dl_rf["total05"]["bpa_loop"] / dl_rf["B4"]["bpa_loop"], 1))
+    m("dlTotRatioDefRf", num(dl_rf["total05"]["bpa_loop"] / dl_rf["default"]["bpa_loop"], 1))
+    secs_rf = d["minutes"]["realflaky"]["mean_block_sec"]
+    m("dlTotParMinRf", num(dl_rf["total05"]["bpa_loop"] * secs_rf / 8 / 60, 1))
+    m("rfFpFifteenSavingPct", f"{100 * (1 - rf_sa['blocks_per_accept'] / fp['15']['blocks_per_accept']):.0f}")
+    m("rfFpFifteenFrrDiff", num(100 * (rf_sa["frr"] - fp["15"]["frr"]), 1))
+    # 9. Post-streak (k=5,10) & trend, L+delta pool check, yamicache LB (E18-A, E18-B, E18-E)
+    st = d["streak_trend"]
+    for key, K in (("neareps_near", "Ne"), ("realflaky_broken", "Rf"), ("natural_broken", "Nat")):
+        v = st[key]
+        m(f"st{K}FiveDiff", signed(v["post5_mean_diff"]))
+        m(f"st{K}FiveBelow", v["post5_below_eps"])
+        m(f"st{K}TenDiff", signed(v["post10_mean_diff"]))
+        m(f"st{K}TenBelow", v["post10_below_eps"])
+        m(f"st{K}TrendDiff", signed(v["trend_mean_diff"]))
+        m(f"st{K}TrendSig", v["trend_neg_sig"])
+        m(f"st{K}TrendN", v["n_trend"])
+    lp = d["lcb_pool"]
+    m("lcbNeWorst", pct(lp["neareps_lcb10"]["truth_worst"]))
+    m("lcbNeLoops", lp["neareps_lcb10"]["truth_loops_above_level"])
+    m("lcbNePoolFar", pct(lp["neareps_lcb10"]["pool_far"], 2))
+    m("lcbNePoolWorst", pct(lp["neareps_lcb10"]["pool_worst"]))
+    m("lcbRfWorst", pct(lp["realflaky_lcb05plus"]["truth_worst"]))
+    m("lcbRfPoolFar", pct(lp["realflaky_lcb05plus"]["pool_far"], 2))
+    yl = d["yamicache_lb"]
+    for n, k in K4:
+        m(f"yamLb{k}", pct(yl[n]["lower"]))
+        m(f"yamLbFlag{k}", "$^\\ddagger$" if yl[n]["exceeds_alpha"] else "")
 
 
 if __name__ == "__main__":

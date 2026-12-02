@@ -27,6 +27,7 @@ from statistics import mean
 
 import replay
 from deploy_checks import p0_blocks
+from design_checks import corollary_rule
 from extra_analyses import evaluate_rules, margin_labels
 from intervals import ci, cp_lower
 from near_eps_checks import near_rules
@@ -449,6 +450,100 @@ def candidate_ledger(natural, flaky, near, extra_map):
     }
 
 
+def streak_and_trend(episodes, extra_map=None, mode="near"):
+    """Post-streak (k=5, 10 consecutive passes) failure rate minus marginal rate and seed-index half-split trend."""
+    seen = set()
+    s5_diffs, s10_diffs, trend_diffs = [], [], []
+    s5_below = s10_below = neg_sig = n_trend = 0
+    for ep in episodes:
+        t, e = task_of(ep), eps_of(ep)
+        for f, fx in ep["fixes"].items():
+            if (t, f) in seen:
+                continue
+            seen.add((t, f))
+            if len(fx["seeds"]) == len(fx["truth"]):
+                continue
+            seq = full_blocks(ep, f, extra_map)
+            marg = mean(seq)
+            if mode == "broken" and not (marg > e):
+                continue
+            if mode == "near" and not (e < marg <= e + 0.05):
+                continue
+            for k, lst, tag in ((5, s5_diffs, "5"), (10, s10_diffs, "10")):
+                after = [seq[i] for i in range(k, len(seq)) if all(seq[i - j] == 0 for j in range(1, k + 1))]
+                if len(after) >= 20:
+                    r = mean(after)
+                    lst.append(r - marg)
+                    if r < e:
+                        if tag == "5":
+                            s5_below += 1
+                        else:
+                            s10_below += 1
+            mid = len(seq) // 2
+            h1, h2 = seq[:mid], seq[mid:]
+            p1, p2, pb = mean(h1), mean(h2), mean(seq)
+            trend_diffs.append(p2 - p1)
+            se = math.sqrt(pb * (1 - pb) * (1 / len(h1) + 1 / len(h2)))
+            n_trend += 1
+            if se > 0 and (p2 - p1) / se < -1.96:
+                neg_sig += 1
+    return {
+        "n_trend": n_trend,
+        "post5_n": len(s5_diffs),
+        "post5_mean_diff": mean(s5_diffs) if s5_diffs else 0.0,
+        "post5_below_eps": s5_below,
+        "post10_n": len(s10_diffs),
+        "post10_mean_diff": mean(s10_diffs) if s10_diffs else 0.0,
+        "post10_below_eps": s10_below,
+        "trend_mean_diff": mean(trend_diffs) if trend_diffs else 0.0,
+        "trend_neg_sig": neg_sig,
+    }
+
+
+def lcb_pool_check(near, flaky):
+    """Verify truth-vs-pool label straddling on Corollary 4.3(a) rows (E18-E)."""
+    pool_labs = lambda delta: lambda ep: [
+        "correct" if mean(ep["fixes"][f]["pool"]) < ep["p0"] + 0.01
+        else "broken" if mean(ep["fixes"][f]["pool"]) > ep["p0"] + delta else "marginal"
+        for f in ep["stream"]
+    ]
+    d10, r10 = corollary_rule(400, 0.05, 0.05)
+    ne_tr = evaluate_rules(near, r10, reps=replay.NEAR_REPS, labels_of=margin_labels(d10))["cor"]
+    ne_pl = evaluate_rules(near, r10, reps=replay.NEAR_REPS, labels_of=pool_labs(d10))["cor"]
+    d05, r05 = corollary_rule(400, 0.04, 0.01)
+    rf_tr = evaluate_rules(flaky, r05, reps=replay.REPS, labels_of=margin_labels(d05))["cor"]
+    rf_pl = evaluate_rules(flaky, r05, reps=replay.REPS, labels_of=pool_labs(d05))["cor"]
+    return {
+        "neareps_lcb10": {
+            "delta": d10,
+            "truth_far": mean(r["far"] for r in ne_tr),
+            "truth_worst": max(r["far"] for r in ne_tr),
+            "truth_loops_above_level": sum(r["far"] > 0.10 for r in ne_tr),
+            "pool_far": mean(r["far"] for r in ne_pl),
+            "pool_worst": max(r["far"] for r in ne_pl),
+        },
+        "realflaky_lcb05plus": {
+            "delta": d05,
+            "truth_far": mean(r["far"] for r in rf_tr),
+            "truth_worst": max(r["far"] for r in rf_tr),
+            "pool_far": mean(r["far"] for r in rf_pl),
+            "pool_worst": max(r["far"] for r in rf_pl),
+        },
+    }
+
+
+def yamicache_lb():
+    """Conditional one-sided 95% Clopper-Pearson lower bounds on yamicache (160 replays, E18-B / R2-06)."""
+    wt = json.loads(Path("results/checks.json").read_text())["realflaky_broken_loops"]
+    out = {}
+    for name in RULE4:
+        far = wt[name]["worst_far"]
+        k = round(far * 160)
+        lb = cp_lower(k, 160)
+        out[name] = {"k": k, "n": 160, "far": far, "lower": lb, "exceeds_alpha": lb > ALPHA}
+    return out
+
+
 if __name__ == "__main__":
     episodes = load("episodes", lambda p: not replay.excluded(p))
     natural = [ep for ep in episodes if ep.get("flakiness", "natural") == "natural"]
@@ -498,6 +593,18 @@ if __name__ == "__main__":
     print("8. candidate count ledger, task exact CIs, gate gap bound")
     out["ledger"] = candidate_ledger(natural, flaky, near, ne_truth)
     print("   " + json.dumps(out["ledger"]))
+
+    print("9. post-streak (k=5,10) & seed-index trend, L+delta pool check, yamicache LB")
+    out["streak_trend"] = {
+        "neareps_near": streak_and_trend(near, ne_truth, "near"),
+        "realflaky_broken": streak_and_trend(flaky, None, "broken"),
+        "natural_broken": streak_and_trend(natural, None, "broken"),
+    }
+    out["lcb_pool"] = lcb_pool_check(near, flaky)
+    out["yamicache_lb"] = yamicache_lb()
+    print("   streak_trend:", json.dumps(out["streak_trend"]))
+    print("   lcb_pool:", json.dumps(out["lcb_pool"]))
+    print("   yamicache_lb:", json.dumps(out["yamicache_lb"]))
 
     path.write_text(json.dumps(out, indent=1))
     print("saved results/validation_checks.json")

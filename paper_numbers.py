@@ -1564,17 +1564,25 @@ def checks():
         rows += f"{SHOW[name]} & {valid} & {pct(r['far'], 2)}{ci} & {pct(r['frr'])} & {pct(th[name]['frr'])} & {num(r['blocks_per_accept'], 0)}\\\\\n"
     rows += "\\midrule\n"
     rr = next(k for k in rm if k.startswith("Rerun-"))
-    for key, lab, valid in (("Harmonic spending", "Harmonic spending", "yes"), ("Bonferroni-15 spending", "Bonferroni-15 spending", "yes"),
-                            ("Bonferroni-100 spending", "Bonferroni-100 spending", "yes"), ("Fixed-n Bonferroni-15 (1n0)", "Fixed-$n$ Bonf.-15 ($n_0$)", "yes"),
+    for key, lab, valid in (("Harmonic spending", "Harmonic spending", "yes"),
+                            ("Fixed-n Bonferroni-15 (1n0)", "Fixed-$n$ Bonf.-15 ($n_0$)", "yes"),
                             (rr, rr.replace(" (all green)", " (consec.)"), "no")):
         r = rm[key]
         rows += f"{lab} & {valid} & {pct(r['far'], 2)} & {pct(r['frr'])} & {pct(r['frr_high'])} & {num(r['blocks_per_accept'], 0)}\\\\\n"
+        if key == "Fixed-n Bonferroni-15 (1n0)":
+            fp15 = load("results/validation_checks.json")["realflaky_fixed_power"]["15"]
+            rows += (f"Fixed-$n$ Bonf.-15 (0.9 pwr) & yes & {pct(fp15['far'], 2)} & {pct(fp15['frr'])} & "
+                     f"{pct(fp15['frr_high'])} & {num(fp15['blocks_per_accept'], 0)}\\\\\n")
     rows += "\\midrule\n"
     rows += f"\\sa{{}}, $T=10{{,}}000$ & yes & {pct(rb['far'], 2)} & {pct(rb['frr'], 2)} & {pct(rb['frr_high'], 2)} & {num(rb['blocks_per_accept'], 0)}\\\\\n"
     cr_ = co["realflaky"]
     rows += f"\\sa{{}}, $\\eps=L+\\delta$ & yes$^\\dagger$ & {pct(cr_['far'], 2)} & {pct(cr_['frr'])} & {pct(cr_['frr_high'])} & {num(cr_['blocks_per_accept'], 0)}\\\\\n"
     mg = load("results/sensitivity.json")["realflaky_margin"]["0.1"]
     rows += f"\\sa{{}}, margin 0.10 & yes$^*$ & {pct(mg['far'], 2)} & {pct(mg['frr'])} & {pct(mg['frr_high'])} & {macros['rfMarginBpaSa']}\\\\\n"
+    rfo = load("results/validation_checks.json")["realflaky_old"]
+    rfo_ci = f" {{\\scriptsize[{pct(rfo['far_ci_repo'][0], 2)}, {pct(rfo['far_ci_repo'][1], 2)}]}}"
+    rows += (f"\\sa{{}}, $\\rho{{=}}20,T{{=}}800$ & yes & {pct(rfo['far'], 2)}{rfo_ci} & {pct(rfo['frr'])} & "
+             f"{pct(rfo['frr_high'])} & {num(rfo['blocks_per_accept'], 0)}\\\\\n")
     write("tab_rf_main.tex", "\\begin{tabular}{@{}llrrrr@{}}\n\\toprule\n\\textbf{Rule} & \\textbf{Valid} & \\textbf{FAR \\%} {\\scriptsize[repo.\\ CI]} & "
           "\\textbf{FRR \\%} & \\textbf{FRR$_{p_0\\ge.2}$} & \\textbf{Blk/acc.}\\\\\n\\midrule\n" + rows + "\\bottomrule\n\\end{tabular}\n")
     # near-eps arm (checks.py 13): recorded natural loops re-graded on smaller blocks
@@ -1747,7 +1755,7 @@ def ease2():
           "\\cmidrule(lr){3-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-12}\n"
           "& & & & & & & & \\multicolumn{3}{c}{\\textbf{Blk/acc., $p_0$ calibration}} & \\\\\n"
           "\\textbf{Rule} & \\textbf{Valid} & \\textbf{FAR \\%} {\\scriptsize[repo.\\ CI]} & \\textbf{Bugs hit} {\\scriptsize(UB \\%)} & \\textbf{FRR \\%} & "
-          "\\textbf{Bern.} & \\textbf{Markov} & \\textbf{Blk/loop} & \\textbf{none} & \\textbf{per task} & \\textbf{per loop} & \\textbf{Min/acc.}\\\\\n\\midrule\n"
+          "\\textbf{Bern.} & \\textbf{Markov} & \\textbf{Blk/loop} & \\textbf{none} & \\textbf{per task} & \\textbf{per loop} & \\textbf{Min/acc.$^\\ddagger$}\\\\\n\\midrule\n"
           + rows + "\\bottomrule\n\\end{tabular}\n")
 
 
@@ -1781,7 +1789,7 @@ def near_eps_checks():
     LAB = {"B1 stop at first pass": "B1", "B4 peeking Clopper-Pearson": "B4", "B5 naive confidence sequence": "B5",
            "B6 SeqAccept, no refund": "B6", "Harmonic spending": "Harmonic", "Bonferroni-100 spending": "Bonf.-100",
            "Fixed-n Bonferroni-15 (1n0)": "Fixed-$n$ Bonf.-15", "SeqAccept": "\\sa{}"}
-    VALID = {"B1 stop at first pass": "no", "B4 peeking Clopper-Pearson": "no", "B5 naive confidence sequence": "cand.",
+    VALID = {"B1 stop at first pass": "no", "B4 peeking Clopper-Pearson": "no", "B5 naive confidence sequence": "per cand.",
              "B6 SeqAccept, no refund": "yes", "Harmonic spending": "yes", "Bonferroni-100 spending": "yes",
              "Fixed-n Bonferroni-15 (1n0)": "yes", "SeqAccept": "yes"}
     m("neLoopsAll", ne["SeqAccept"]["loops"])
@@ -1823,28 +1831,31 @@ def near_eps_checks():
     for n, k in (("B5 naive confidence sequence", "Bfive"), ("SeqAccept", "Sa"), ("B6 SeqAccept, no refund", "Bsix")):
         m(f"frToFar{k}", pct(fr["truth_only"][n]["far"], 2))
         m(f"frToLow{k}", fr["truth_only"][n]["loops_lower_above"])
+    ho = load("results/validation_checks.json")["neareps_heldout"]["multi_split"]
     rows = ""
     for n, k in K.items():
         r = ne[n]
         if n == "SeqAccept":
             rows += "\\midrule\n"
-        bpa = num(per_loop(r), 0) if r["blocks_per_accept"] else "--"
-        rows += (f"{LAB[n]} & {VALID[n]} & {pct(r['far'], 2)} & {r['loops_above_alpha']} & {pct(r['worst_loop'])} & "
-                 f"{num(r['blocks_per_loop'], 0)} & {bpa} & {pct(po[n]['far'], 2)} & {po[n]['loops_lower_above']}\\\\\n")
+        rows += (f"{LAB[n]} & {VALID[n]} & {pct(r['far'], 2)} ({r['loops_above_alpha']}) & "
+                 f"{pct(ho[n]['far'], 2)} ({ho[n]['loops_lower_above']}) & "
+                 f"{pct(po[n]['far'], 2)} ({po[n]['loops_lower_above']}) & "
+                 f"{num(r['blocks_per_loop'], 0)}\\\\\n")
     cor = load("results/design_checks.json")["split"]["total10"]["neareps"]  # design_checks.py 4: Corollary 4.3 row
-    rows += (f"\\sa{{}}, $\\eps=L+\\delta$ & yes$^\\dagger$ & {pct(cor['far'], 2)} & -- & {pct(cor['worst_loop'])} & "
-             f"{num(cor['blocks_per_loop'], 0)} & {num(per_loop(cor), 0)} & -- & --\\\\\n")
-    rows += "\\midrule\n\\multicolumn{9}{@{}l}{\\textit{Earlier settings $\\rho=20$, $T=800$}}\\\\\n"
+    rows += (f"\\sa{{}}, $\\eps{{=}}L{{+}}\\delta$ & yes$^\\dagger$ & {pct(cor['far'], 2)} (--) & "
+             f"-- & -- & {num(cor['blocks_per_loop'], 0)}\\\\\n")
+    rows += "\\midrule\n\\multicolumn{6}{@{}l}{\\textit{Earlier settings $\\rho=20$, $T=800$}}\\\\\n"
     for n in ("old B4", "old B5", "old B6", "old SeqAccept"):
         r = ne[n]
-        lab = LAB[{"old B4": "B4 peeking Clopper-Pearson", "old B5": "B5 naive confidence sequence",
-                   "old B6": "B6 SeqAccept, no refund", "old SeqAccept": "SeqAccept"}[n]]
-        bpa = num(per_loop(r), 0) if r["blocks_per_accept"] else "--"
-        rows += (f"\\quad {lab} & {VALID[{'old B4': 'B4 peeking Clopper-Pearson', 'old B5': 'B5 naive confidence sequence', 'old B6': 'B6 SeqAccept, no refund', 'old SeqAccept': 'SeqAccept'}[n]]} & {pct(r['far'], 2)} & {r['loops_above_alpha']} & {pct(r['worst_loop'])} & "
-                 f"{num(r['blocks_per_loop'], 0)} & {bpa} & {pct(po[n]['far'], 2)} & {po[n]['loops_lower_above']}\\\\\n")
-    write("tab_neareps.tex", "\\begin{tabular}{@{}llrrrrrrr@{}}\n\\toprule\n& & \\multicolumn{5}{c}{\\textbf{Labels on \\nTruth{} blocks}} & "
-          "\\multicolumn{2}{c}{\\textbf{Re-measured}}\\\\\n\\cmidrule(lr){3-7}\\cmidrule(l){8-9}\n\\textbf{Rule} & \\textbf{Valid} & \\textbf{FAR \\%} & $>\\alpha$ & "
-          "\\textbf{Worst} & \\textbf{Blk/loop} & \\textbf{Blk/acc.} & \\textbf{FAR \\%} & \\textbf{LB}\\\\\n\\midrule\n"
+        base_n = {"old B4": "B4 peeking Clopper-Pearson", "old B5": "B5 naive confidence sequence",
+                  "old B6": "B6 SeqAccept, no refund", "old SeqAccept": "SeqAccept"}[n]
+        rows += (f"\\quad {LAB[base_n]} & {VALID[base_n]} & {pct(r['far'], 2)} ({r['loops_above_alpha']}) & "
+                 f"{pct(ho[n]['far'], 2)} ({ho[n]['loops_lower_above']}) & "
+                 f"{pct(po[n]['far'], 2)} ({po[n]['loops_lower_above']}) & "
+                 f"{num(r['blocks_per_loop'], 0)}\\\\\n")
+    write("tab_neareps.tex", "\\begin{tabular}{@{}llrrr|r@{}}\n\\toprule\n"
+          "\\textbf{Rule} & \\textbf{Valid} & \\textbf{200-blk ($>\\alpha$)} & \\textbf{50/50 (LB)} & "
+          "\\textbf{\\frBlocks{} (LB)} & \\textbf{Blk/lp}\\\\\n\\midrule\n"
           + rows + "\\bottomrule\n\\end{tabular}\n")
     # per task (supplement)
     tasks = sorted(sa["per_task"])
@@ -1913,9 +1924,9 @@ def deploy_main(d, dl):
         body += (f"{name} & {g} & {num(bpl(n), 0)} & {pct(e['far'], 2)} & {num(bpl(e), 0)} & {pct(r['far'], 2)} & "
                  f"{pct(r['frr'] or 0, 1)} & {num(bpl(r), 0)}\\\\\n")
     write("tab_deploy_main.tex", "\\begin{tabular}{@{}llrrrrrr@{}}\n\\toprule\n& & \\textbf{Nat.} & "
-          "\\multicolumn{2}{c}{\\textbf{Near $\\eps$}} & \\multicolumn{3}{c}{\\textbf{Real flaky (exploratory)}}\\\\\n"
-          "\\cmidrule(lr){3-3}\\cmidrule(lr){4-5}\\cmidrule(l){6-8}\n\\textbf{Rule} & \\textbf{Protects} & Blk/acc. & FAR & Blk/acc. & "
-          "FAR & FRR & Blk/acc.\\\\\n\\midrule\n" + body + "\\bottomrule\n\\end{tabular}\n")
+          "\\multicolumn{2}{c}{\\textbf{Near $\\eps$}} & \\multicolumn{3}{c}{\\textbf{Real flaky (expl.)}}\\\\\n"
+          "\\cmidrule(lr){3-3}\\cmidrule(lr){4-5}\\cmidrule(l){6-8}\n\\textbf{Rule} & \\textbf{Protects} & Blk & FAR & Blk & "
+          "FAR & FRR & Blk\\\\\n\\midrule\n" + body + "\\bottomrule\n\\end{tabular}\n")
 
 
 def dependence_table(d):
@@ -1960,8 +1971,9 @@ def deploy_checks():
             m(f"dlBpl{K}{A}", num(v["bpa_loop"], 0))
         m(f"plRatioBfour{A}", num(dl[arm]["default"]["bpa_loop"] / dl[arm]["B4"]["bpa_loop"], 2))
     m("plRatioFixnNat", num(dl["natural"]["default"]["bpa_loop"] / dl["natural"]["fixedn15"]["bpa_loop"], 2))
-    # cost-ratio table (round 15, E15-F): SeqAccept's blocks per accept over B4's and Bonferroni-15's, by accounting
-    rows = ""
+    # cost-ratio table + absolute minutes per accept (E15-F, E16-G, E16-S)
+    vc_min = load("results/validation_checks.json")["minutes"]
+    rows, mrows = "", ""
     for arm, A, show in (("natural", "Nat", "Natural"), ("neareps", "Ne", "Near $\\eps$ (expl.)"), ("realflaky", "Rf", "Real flaky (expl.)")):
         sa, cells = dl[arm]["default"], []
         for k in ("B4", "fixedn15"):
@@ -1970,12 +1982,22 @@ def deploy_checks():
             cells += [num(r0, 2), num(r1, 2)]
         rows += (f"{show} & {cells[0]} & {cells[1]} & {pct(dl[arm]['B4']['far'])} & {cells[2]} & {cells[3]} & "
                  f"{pct(dl[arm]['fixedn15']['frr'] or 0)} & {pct(sa['frr'] or 0)}\\\\\n")
+        vm = vc_min[arm]
+        mrows += (f"{show} & {num(vm['default']['serial_loop'])} & {num(vm['B4']['serial_loop'])} & {num(vm['fixedn15']['serial_loop'])} & "
+                  f"{num(vm['default']['par8_loop'])} & {num(vm['B4']['par8_loop'])} & {num(vm['fixedn15']['par8_loop'])}\\\\\n")
     write("tab_cost.tex",
           "\\begin{tabular}{@{}lrrrrrrr@{}}\n\\toprule\n"
           "& \\multicolumn{3}{c}{\\textbf{vs.\\ B4}} & \\multicolumn{3}{c}{\\textbf{vs.\\ Bonf.-15}} & \\textbf{\\sa{}}\\\\\n"
           "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(l){8-8}\n"
-          "\\textbf{Arm} & none & loop & FAR & none & loop & FRR & FRR\\\\\n\\midrule\n"
-          + rows + "\\bottomrule\n\\end{tabular}\n")
+          "\\textbf{Arm} & none & per loop & FAR & none & per loop & FRR & FRR\\\\\n\\midrule\n"
+          + rows + "\\bottomrule\n\\end{tabular}\n\n\\smallskip\n"
+          "\\begin{tabular}{@{}lrrrrrr@{}}\n\\toprule\n"
+          "& \\multicolumn{3}{c}{\\textbf{Serial min/acc. (per loop)}} & \\multicolumn{3}{c}{\\textbf{8-parallel min/acc.}}\\\\\n"
+          "\\cmidrule(lr){2-4}\\cmidrule(l){5-7}\n"
+          "\\textbf{Arm} & \\sa{} & B4 & Bonf.-15 & \\sa{} & B4 & Bonf.-15\\\\\n\\midrule\n"
+          + mrows + "\\multicolumn{7}{@{}l}{\\textit{Natural, full-suite B1 (no guarantee): \\fullMinBone{} serial min/acc.}}\\\\\n"
+          "\\multicolumn{7}{@{}l}{\\textit{Gate: 800 blk once/repo (per-loop: \\gateLoopSaNat{} nat.\\ blk/acc.); 8-par.\\ needs gate.}}\\\\\n"
+          "\\bottomrule\n\\end{tabular}\n")
     m("plCalibShareNat", f"{100 * 400 / dl['natural']['default']['bpa_loop']:.0f}")
     sp = load("results/design_checks.json")["split"]["total05"]
     rows = []
@@ -2009,7 +2031,8 @@ def deploy_checks():
     m("pfCands", word_int(pf["natural"]["candidates"]))
     m("pfAfterPct", f"{100 * pf['natural']['after_green'] / pf['natural']['candidates']:.0f}")
     for arm, A in (("natural", "Nat"), ("realflaky", "Rf")):
-        for n, K in (("B1 stop at first pass", "Bone"), ("B4 peeking Clopper-Pearson", "Bfour"), ("SeqAccept", "Sa")):
+        for n, K in (("B1 stop at first pass", "Bone"), ("B4 peeking Clopper-Pearson", "Bfour"),
+                     ("B5 naive confidence sequence", "Bfive"), ("B6 SeqAccept, no refund", "Bsix"), ("SeqAccept", "Sa")):
             m(f"pf{K}{A}", pct(pf[arm]["far_prefix"][n], 2 if K != "Bone" else 1))
     # 4. screening: chosen against unchosen usable pairs
     sc = d["screening"]
@@ -2093,6 +2116,10 @@ def deploy_checks():
     m("dzFrrHighRf", pct(dz["realflaky"]["frr_high"] or 0))
     spn = load("results/design_checks.json")["split"]["total05"]["natural"]
     m("dlBplDeltaNat", num(spn["blocks_per_accept"] * (1 + 400 / spn["blocks_per_loop"]), 0))
+    spe = load("results/design_checks.json")["split"]["total05"]["neareps"]
+    m("dlBplDeltaNe", num(spe["blocks_per_accept"] * (1 + 400 / spe["blocks_per_loop"]), 0))
+    # 400 extra serial gate blocks per loop adds the same per-accept blocks as 400 calibration blocks per loop
+    m("gateLoopSaNat", num(2 * dl["natural"]["default"]["bpa_loop"] - dl["natural"]["default"]["blocks_per_accept"], 0))
     df = d["deflated"]
     for pm, P in (("0.25", "Quarter"), ("0.5", "Half")):
         m(f"dfFarLow{P}", pct(df[pm]["far"]["0.2"])); m(f"dfFarMid{P}", pct(df[pm]["far"]["0.5"]))
@@ -2102,19 +2129,21 @@ def deploy_checks():
     m("bigCap", f"{BIG_CAP:,}".replace(",", "{,}"))
     # inverse of the supplement's result-to-script map: each paper table and figure with every script it draws on
     import re as _re
-    sup = (GEN.parent / "supplement.tex").read_text()
-    body = sup[sup.index("\\label{stab:map}"):]
-    body = body[body.index("\\midrule"):body.index("\\end{tabular}")]
-    inv = {}
-    for rowtxt in body.split("\\\\"):
-        refs = [("Table" if k == "tab" else "Figure", f"M-{k}:{n}") for k, n in _re.findall(r"\\ref\{M-(tab|fig):([A-Za-z]+)\}", rowtxt)]
-        scripts = _re.findall(r"\\texttt\{([A-Za-z0-9_\\]+?)\.py\}", rowtxt)
-        for kind, ref in refs:
-            inv.setdefault((kind, ref), set()).update(scripts)
-    rows = "".join(f"{kind}~\\ref{{{ref}}} & " + (", ".join(f"\\texttt{{{sc}.py}}" for sc in sorted(v)) or "drawn by hand") + "\\\\\n"
-                   for (kind, ref), v in sorted(inv.items(), key=lambda kv: (kv[0][0] != "Table", kv[0][1])))
-    write("tab_map_inverse.tex", "\\begin{tabular}{@{}lp{0.72\\linewidth}@{}}\n\\toprule\n\\textbf{In the paper} & \\textbf{Scripts}\\\\\n\\midrule\n"
-          + rows + "\\bottomrule\n\\end{tabular}\n")
+    sup_path = GEN.parent / "supplement.tex"
+    if sup_path.exists():
+        sup = sup_path.read_text()
+        body = sup[sup.index("\\label{stab:map}"):]
+        body = body[body.index("\\midrule"):body.index("\\end{tabular}")]
+        inv = {}
+        for rowtxt in body.split("\\\\"):
+            refs = [("Table" if k == "tab" else "Figure", f"M-{k}:{n}") for k, n in _re.findall(r"\\ref\{M-(tab|fig):([A-Za-z]+)\}", rowtxt)]
+            scripts = _re.findall(r"\\texttt\{([A-Za-z0-9_\\]+?)\.py\}", rowtxt)
+            for kind, ref in refs:
+                inv.setdefault((kind, ref), set()).update(scripts)
+        rows = "".join(f"{kind}~\\ref{{{ref}}} & " + (", ".join(f"\\texttt{{{sc}.py}}" for sc in sorted(v)) or "drawn by hand") + "\\\\\n"
+                       for (kind, ref), v in sorted(inv.items(), key=lambda kv: (kv[0][0] != "Table", kv[0][1])))
+        write("tab_map_inverse.tex", "\\begin{tabular}{@{}lp{0.72\\linewidth}@{}}\n\\toprule\n\\textbf{In the paper} & \\textbf{Scripts}\\\\\n\\midrule\n"
+              + rows + "\\bottomrule\n\\end{tabular}\n")
     # 5. latency
     m("latBfourNat", num(d["latency"]["natural"]["B4"]))
     m("latBfourRf", num(d["latency"]["realflaky"]["B4"]))
@@ -2175,6 +2204,7 @@ def design_checks():
     m("fpSaBpa", num(sa_bpa, 0))
     sp = d["split"]
     m("spDelta", f"{sp['total05']['delta']:.3f}")
+    m("spGap", f"{sp['total05']['delta'] - 0.05:.3f}")
     for arm, a in A.items():
         v = sp["total05"][arm]
         m(f"sp{a}Far", pct(v["far"], 2))
@@ -2205,6 +2235,133 @@ def design_checks():
     m("rfYamiNear", ct["yamicache@realflaky"]["near_broken"])
 
 
+def validation_checks():
+    """Offline validation checks: results/validation_checks.json (validation_checks.py)."""
+    d = load("results/validation_checks.json")
+    # 1. Held-out 50/50 split-half on near-eps
+    ho = d["neareps_heldout"]
+    m("hoSplits", ho["splits"])
+    m("hoRepsPerSplit", ho["reps_per_split"])
+    m("hoTotReps", ho["total_reps"])
+    K5 = (("B1 stop at first pass", "Bone"), ("B4 peeking Clopper-Pearson", "Bfour"),
+          ("B5 naive confidence sequence", "Bfive"), ("B6 SeqAccept, no refund", "Bsix"), ("SeqAccept", "Sa"))
+    K4 = K5[1:]
+    for tag, P in (("multi_split", "ho"), ("fixed_split", "hf")):
+        for n, k in K5:
+            v = ho[tag][n]
+            m(f"{P}Far{k}", pct(v["far"], 2))
+            m(f"{P}Worst{k}", pct(v["worst_loop"]))
+            m(f"{P}Low{k}", v["loops_lower_above"])
+            m(f"{P}Tasks{k}", v["tasks_lower_above"])
+        m(f"{P}TkPymBfour", pct(ho[tag]["B4 peeking Clopper-Pearson"]["per_task"]["pymeterbus@neareps"], 2))
+        m(f"{P}TkPymBfourLb", pct(ho[tag]["B4 peeking Clopper-Pearson"]["tasks_lower"]["pymeterbus@neareps"], 2))
+        m(f"{P}TkFileBfour", pct(ho[tag]["B4 peeking Clopper-Pearson"]["per_task"]["filestack@neareps"], 2))
+        m(f"{P}TkPymBfive", pct(ho[tag]["B5 naive confidence sequence"]["per_task"]["pymeterbus@neareps"], 2))
+    # 2. Post-pass failure rate & single-pass seed-order replay
+    pp = d["post_pass"]
+    signed = lambda v: f"${'+' if v >= 0 else ''}{100 * v:.2f}$"
+    for key, K in (("natural_broken", "NatBroken"), ("realflaky_broken", "RfBroken"), ("realflaky_near", "RfNear"),
+                   ("neareps_broken", "NeBroken"), ("neareps_near", "NeNear")):
+        v = pp[key]
+        m(f"ppN{K}", v["candidates"])
+        m(f"ppDiff{K}", signed(v["mean_diff"]))
+        m(f"ppLo{K}", signed(v["ci_task"][0]))
+        m(f"ppHi{K}", signed(v["ci_task"][1]))
+        m(f"ppBelow{K}", v["below_eps"])
+    so = d["seed_order"]
+    for n, k in K4:
+        m(f"soNe{k}", so["neareps"][n]["broken"])
+        m(f"soRfCap{k}", so["realflaky_cap200"][n]["broken"])
+        m(f"soRfDer{k}", so["realflaky_derived"][n]["broken"])
+    m("soNeFarBfour", pct(so["neareps"]["B4 peeking Clopper-Pearson"]["far"], 1))
+    # 3. Yamicache fallback FRR and cost
+    yf = d["yamicache_fallback"]
+    m("yfDefFrr", pct(yf["default"]["frr"]))
+    m("yfDefBpa", num(yf["default"]["blocks_per_accept"], 0))
+    m("yfHalfFrr", pct(yf["half_refund"]["frr"]))
+    m("yfHalfBpa", num(yf["half_refund"]["blocks_per_accept"], 0))
+    m("yfQtrFrr", pct(yf["deflated_025"]["frr"]))
+    m("yfQtrBpa", num(yf["deflated_025"]["blocks_per_accept"], 0))
+    m("yfQtrEps", f"{yf['eps'] * 0.75:.4f}")
+    m("yfFullFrr", pct(yf["deflated_050"]["frr"]))
+    # 4. Minutes per accept
+    mn = d["minutes"]
+    for arm, A in (("natural", "Nat"), ("neareps", "Ne"), ("realflaky", "Rf")):
+        for k, K in (("default", "Sa"), ("B4", "Bfour"), ("fixedn15", "Fixn")):
+            v = mn[arm][k]
+            m(f"mnSerNone{K}{A}", num(v["serial_none"]))
+            m(f"mnParNone{K}{A}", num(v["par8_none"]))
+            m(f"mnSerLoop{K}{A}", num(v["serial_loop"]))
+            m(f"mnParLoop{K}{A}", num(v["par8_loop"]))
+    # 5. Fixed block size b=32, realflaky pre-tuning row, derived cap table, Bonferroni min passes, wallet diffs
+    fb = d["fixed_b32"]["suites"]
+    m("fbMinEllOneK", fb["1000"]["min_ell"])
+    m("fbMinEllThreeK", fb["3000"]["min_ell"])
+    m("fbMinEllTenK", fb["10000"]["min_ell"])
+    m("fbTenKOne", pct(fb["10000"]["p_ell1"]))
+    m("fbTenKThree", pct(fb["10000"]["p_ell3"]))
+    rfo = d["realflaky_old"]
+    m("rfOldFarSa", pct(rfo["far"], 2))
+    m("rfOldFrrSa", pct(rfo["frr"]))
+    m("rfOldFrrHighSa", pct(rfo["frr_high"]))
+    m("rfOldBpaSa", num(rfo["blocks_per_accept"], 0))
+    cs = d["cap_schedule"]
+    m("capDelta", word_int(cs["delta_0109"]))
+    m("fixnMinPasses", cs["fixn15_min_passes_005"])
+    cap_rows = "".join(f"{p0} & {v['eps']:.2f} & {word_int(v['T'])}\\\\\n" for p0, v in cs["by_p0"].items())
+    cap_rows += f"\\midrule\n0.00 (Cor.\\ \\ref{{M-cor:pzero}} $\\delta$) & 0.109 & {word_int(cs['delta_0109'])}\\\\\n"
+    write("tab_cap_schedule.tex",
+          "\\begin{tabular}{@{}lrr@{}}\n\\toprule\n\\textbf{$p_0$} & \\textbf{$\\eps$} & \\textbf{$T(\\eps)$}\\\\\n\\midrule\n"
+          + cap_rows + "\\bottomrule\n\\end{tabular}\n")
+    # Quantified wallet / gamma diffs (E16-N)
+    w = load("results/design_checks.json")["wallets"]
+    m("dcMixBplPctNat", f"{100 * (w['natural']['SeqAccept, mixture wallet']['blocks_per_loop'] / w['natural']['SeqAccept']['blocks_per_loop'] - 1):+.1f}")
+    m("dcGamBplPctNat", f"{100 * (w['natural']['SeqAccept, gamma 3/4']['blocks_per_loop'] / w['natural']['SeqAccept']['blocks_per_loop'] - 1):+.1f}")
+    m("dcMixFrrDiffRf", f"{100 * (w['realflaky']['SeqAccept, mixture wallet']['frr'] - w['realflaky']['SeqAccept']['frr']):+.1f}")
+    m("dcGamFrrDiffRf", f"{100 * (w['realflaky']['SeqAccept, gamma 3/4']['frr'] - w['realflaky']['SeqAccept']['frr']):+.1f}")
+    # 6. Power-sized Fixed-n Bonferroni on real-flaky (E17-D)
+    rf_sa = load("results/deploy_checks.json")["deployment"]["realflaky"]["default"]
+    fp = d["realflaky_fixed_power"]
+    for cap, C in (("15", "Fifteen"), ("100", "Hundred")):
+        v = fp[cap]
+        m(f"rfFp{C}Far", pct(v["far"], 2))
+        m(f"rfFp{C}Frr", pct(v["frr"]))
+        m(f"rfFp{C}FrrHi", pct(v["frr_high"]))
+        m(f"rfFp{C}Bpa", num(v["blocks_per_accept"], 0))
+        m(f"rfFp{C}BpaLoop", num(v["bpa_loop"], 0))
+        m(f"rfFp{C}Ratio", num(v["blocks_per_accept"] / rf_sa["blocks_per_accept"], 2))
+        m(f"rfFp{C}RatioLoop", num(v["bpa_loop"] / rf_sa["bpa_loop"], 2))
+        m(f"rfFp{C}MMin", word_int(v["m_min"]))
+        m(f"rfFp{C}MMax", word_int(v["m_max"]))
+    # 7. Abstention share and review load on real-flaky (E17-E)
+    ab = d["abstention_load"]
+    for key, K in (("default", "Def"), ("default_a04", "DefFour"), ("total05", "Tot")):
+        v = ab[key]
+        m(f"ab{K}All", pct(v["abstain_all"]))
+        m(f"ab{K}FrrHi", pct(v["frr_high"]))
+        m(f"ab{K}Cands", num(v["mean_cands_abstain"]))
+        m(f"ab{K}CorrCands", num(v["mean_cands_corr_abstain"]))
+    # 8. Candidate count ledger, task exact CIs, gate gap bound (E17-B, E17-F, E17-G)
+    lg = d["ledger"]
+    for arm, A in (("natural", "Nat"), ("realflaky", "Rf"), ("neareps", "Ne")):
+        v = lg[arm]
+        m(f"led{A}Dist", word_int(v["distinct_all"]))
+        m(f"led{A}Broken", word_int(v["distinct_broken_200"]))
+        m(f"led{A}NearThree", word_int(v["distinct_near3_200"]))
+        m(f"led{A}NearFive", word_int(v["distinct_near5_200"]))
+        m(f"led{A}LoopBroken", word_int(v["per_loop_broken_200"]))
+        m(f"led{A}LoopNearThree", word_int(v["per_loop_near3_200"]))
+    m("ledNeRemeas", word_int(lg["neareps"]["remeasured_pm3"]))
+    m("ledNeBrokenFirm", word_int(lg["neareps"]["distinct_broken_2400"]))
+    m("tkCiOneLo", pct(lg["task_exact_ci_1_of_3"][0]))
+    m("tkCiOneHi", pct(lg["task_exact_ci_1_of_3"][1]))
+    m("tkCiTwoLo", pct(lg["task_exact_ci_2_of_3"][0]))
+    m("tkCiTwoHi", pct(lg["task_exact_ci_2_of_3"][1]))
+    m("tkCiZeroHi", pct(lg["task_exact_ci_0_of_3"][1]))
+    m("gateGapMargin", pct(lg["gate_gap_margin_95"]))
+    m("gateGapUpper", pct(lg["gate_gap_upper_95"]))
+
+
 if __name__ == "__main__":
     GEN.mkdir(parents=True, exist_ok=True)
     FIGS.mkdir(parents=True, exist_ok=True)
@@ -2233,6 +2390,7 @@ if __name__ == "__main__":
     near_eps_checks()
     design_checks()
     deploy_checks()
+    validation_checks()
     exec_order()
     (GEN / "numbers.tex").write_text(
         "% generated by intern1/impl/paper_numbers.py; do not edit\n"

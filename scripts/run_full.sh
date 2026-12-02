@@ -42,6 +42,8 @@ step "design checks: mixture wallet, gamma, harmonic with refund, power-sized fi
 "$PY" design_checks.py
 step "deployment checks: refund share under dependence, eps = L + 0.05 at alpha 0.04, on-policy prefix, screening, latency -> results/deploy_checks.json"
 "$PY" deploy_checks.py
+step "validation checks: held-out near-eps split, post-pass rate, seed-order replay, yamicache fallback, minutes -> results/validation_checks.json"
+"$PY" validation_checks.py
 step "paper numbers, tables and figures                    -> ${SEQACCEPT_PAPER_DIR:-paper_out}"
 "$PY" paper_numbers.py
 echo; echo "done"

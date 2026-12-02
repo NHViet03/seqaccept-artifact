@@ -79,6 +79,25 @@ TRACE = {  # every public function/class in impl/*.py -> where the paper or the 
 "deploy_checks.screening": "chosen against unchosen usable IDoFT pairs on screening rates",
 "deploy_checks.eps_of": "eps = p0 + margin for an episode",
 "deploy_checks.load": "loads the episodes of one arm",
+"deploy_checks.exposure": "exposure to near-eps candidates (1- and 3-point windows, posterior-weighted)",
+"deploy_checks.dependence_cost": "cost and FRR of refund-share variants on recorded arms",
+"deploy_checks.attempts": "accepted candidate position (median, 90th percentile) per loop",
+"validation_checks.full_blocks": "all recorded block outcomes for a candidate in seed order",
+"validation_checks.split_half_neareps": "held-out 50/50 split-half replay on the near-eps arm (multi-split and chronological)",
+"validation_checks.post_pass_rate": "direct P(fail | previous pass) minus marginal failure rate in recorded seed order",
+"validation_checks.seed_order_once": "single-pass recorded seed-order replay with disjoint labels",
+"validation_checks.yamicache_fallback": "fallback FRR and cost on yamicache (half refund, deflated wallets)",
+"validation_checks.minutes_table": "recorded serial and 8-parallel minutes per accept across arms",
+"validation_checks.fixed_block_detection": "hit probability and minimum regression size for fixed 32-test blocks",
+"validation_checks.realflaky_old_defaults": "pre-tuning defaults (rho = 20, T = 800) full row on the real-flaky arm",
+"validation_checks.cap_schedule": "derived block cap T(eps) across p0 and fixed-sample Bonferroni minimum passes",
+"validation_checks.fixed_power_exact": "log-space exact fixed-sample Bonferroni sized for 90% acceptance at p0 + 0.01",
+"validation_checks.realflaky_fixed_power": "power-sized Fixed-n Bonferroni on the real-flaky arm (caps 15 and 100)",
+"validation_checks.abstention_load": "abstention share and candidate review load across deployment configs on real-flaky",
+"validation_checks.candidate_ledger": "reconciled distinct and per-loop candidate counts, task-level exact CIs, gate gap bound",
+"validation_checks.eps_of": "eps = p0 + margin for an episode",
+"validation_checks.task_of": "task of an episode, from its file name",
+"validation_checks.load": "loads the episodes of one arm",
 "near_eps_checks.firmer": "near-eps arm relabelled with the extra truth blocks of neareps_truth.py",
 "neareps_truth.near_candidates": "EASE round 8: near-eps candidates within 3 points of eps, re-run for firmer labels",
     "near_eps_checks.task_of": "task of an episode, from its file name",
@@ -713,3 +732,19 @@ def test_checks_invariant_and_helpers():  # EASE round 5
     assert abs(sum(ys) / len(ys) - 0.3) < 0.03
     lo, hi = ratio_ci({t: (2.0, 1, 1.0, 1) for t in range(5)})
     assert lo == hi == 2.0
+
+
+def test_validation_checks_helpers():
+    import validation_checks as vc
+    fb = vc.fixed_block_detection()
+    assert fb["suites"]["1000"]["min_ell"] == 2 and fb["suites"]["10000"]["min_ell"] == 16
+    cs = vc.cap_schedule()
+    assert cs["by_p0"]["0.00"]["T"] == 210 and cs["delta_0109"] == 1214 and cs["fixn15_min_passes_005"] == 112
+    ep = {"name": "t-m-1", "p0": 0.0, "stream": ["a"],
+          "fixes": {"a": {"truth": [0, 1] * 100, "pool": [0, 1] * 100, "seeds": list(range(400))}}}
+    pp = vc.post_pass_rate([ep], mode="broken")
+    assert pp["candidates"] == 1 and pp["mean_pp"] == pytest.approx(1.0) and pp["below_eps"] == 0
+    r_fp = vc.fixed_power_exact(2, lambda j: 0, cap=15, eps=0.25, prob=0.21)
+    assert r_fp.accepted == 0 and r_fp.blocks > 1000
+
+
